@@ -6,7 +6,7 @@ import os
 import urllib.parse
 from datetime import datetime
 
-PORT = 8000
+PORT = 8003
 DB_FILE = "database.db"
 
 # Ensure we're in the right directory
@@ -22,9 +22,37 @@ def init_db():
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         description TEXT,
+        status TEXT DEFAULT 'Planning',
+        template_id INTEGER,
+        custom_fields TEXT DEFAULT '{}',
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     ''')
+
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS project_templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        fields TEXT NOT NULL
+    )
+    ''')
+
+    # Seed default template if none exist
+    cursor.execute("SELECT COUNT(*) as count FROM project_templates")
+    if cursor.fetchone()[0] == 0:
+        default_fields = '[{"name": "Client", "type": "text"}, {"name": "Budget", "type": "number"}, {"name": "Due Date", "type": "date"}]'
+        cursor.execute("INSERT INTO project_templates (name, fields) VALUES (?, ?)", ("Default Template", default_fields))
+
+    try:
+        cursor.execute("ALTER TABLE projects ADD COLUMN status TEXT DEFAULT 'Planning'")
+    except sqlite3.OperationalError:
+        pass # Column already exists
+    
+    try:
+        cursor.execute("ALTER TABLE projects ADD COLUMN template_id INTEGER")
+        cursor.execute("ALTER TABLE projects ADD COLUMN custom_fields TEXT DEFAULT '{}'")
+    except sqlite3.OperationalError:
+        pass # Columns already exist
     
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS tasks (
@@ -120,6 +148,10 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
             projects = cursor.fetchall()
             self.send_json(projects)
             
+        elif path == '/api/templates':
+            cursor.execute("SELECT * FROM project_templates")
+            self.send_json(cursor.fetchall())
+            
         elif path.startswith('/api/projects/'):
             # e.g. /api/projects/1/tasks
             parts = path.split('/')
@@ -181,10 +213,16 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
         cursor = conn.cursor()
 
         if path == '/api/projects':
-            cursor.execute("INSERT INTO projects (name, description) VALUES (?, ?)", 
-                           (data.get('name'), data.get('description', '')))
+            cursor.execute("INSERT INTO projects (name, description, status, template_id, custom_fields) VALUES (?, ?, ?, ?, ?)", 
+                           (data.get('name'), data.get('description', ''), data.get('status', 'Planning'), data.get('template_id'), data.get('custom_fields', '{}')))
             conn.commit()
             self.send_json({"id": cursor.lastrowid, "message": "Project created"})
+            
+        elif path == '/api/templates':
+            cursor.execute("INSERT INTO project_templates (name, fields) VALUES (?, ?)", 
+                           (data.get('name'), data.get('fields', '[]')))
+            conn.commit()
+            self.send_json({"id": cursor.lastrowid, "message": "Template created"})
             
         elif path == '/api/tasks':
             cursor.execute("INSERT INTO tasks (project_id, title, description, status) VALUES (?, ?, ?, ?)", 
@@ -212,7 +250,20 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
         conn = self.get_db()
         cursor = conn.cursor()
 
-        if path.startswith('/api/tasks/'):
+        if path.startswith('/api/projects/'):
+            project_id = path.split('/')[-1]
+            if 'status' in data:
+                cursor.execute("UPDATE projects SET status = ? WHERE id = ?", (data['status'], project_id))
+            if 'custom_fields' in data:
+                cursor.execute("UPDATE projects SET custom_fields = ? WHERE id = ?", (data['custom_fields'], project_id))
+            if 'name' in data:
+                cursor.execute("UPDATE projects SET name = ? WHERE id = ?", (data['name'], project_id))
+            if 'description' in data:
+                cursor.execute("UPDATE projects SET description = ? WHERE id = ?", (data['description'], project_id))
+            conn.commit()
+            self.send_json({"message": "Project updated"})
+
+        elif path.startswith('/api/tasks/'):
             task_id = path.split('/')[-1]
             if 'status' in data:
                 cursor.execute("UPDATE tasks SET status = ? WHERE id = ?", (data['status'], task_id))
