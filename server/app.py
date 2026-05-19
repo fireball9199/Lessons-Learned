@@ -481,7 +481,7 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
                 return
                 
-            cursor.execute("SELECT id FROM users WHERE username = ? OR email = ?", (username, email))
+            cursor.execute("SELECT id FROM users WHERE username = ? COLLATE NOCASE OR email = ? COLLATE NOCASE", (username, email))
             if cursor.fetchone():
                 self.send_json({"error": "Username or email is already registered."}, 400)
                 conn.close()
@@ -508,7 +508,7 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
                 return
                 
-            cursor.execute("SELECT * FROM users WHERE username = ?", (username,))
+            cursor.execute("SELECT * FROM users WHERE username = ? COLLATE NOCASE OR email = ? COLLATE NOCASE", (username, username))
             user = cursor.fetchone()
             
             stored_hash = user.get('password_hash') if user else None
