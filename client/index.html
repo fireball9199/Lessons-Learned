@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Antigravity PM</title>
+    <link rel="stylesheet" href="styles.css">
+    <!-- Marked.js for Markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+    <div id="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <i data-lucide="layers"></i>
+                <h2>Nexus</h2>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="#dashboard" class="nav-item active" id="nav-dashboard">
+                    <i data-lucide="home"></i> Dashboard
+                </a>
+                <div class="nav-section">
+                    <h3>PROJECTS <button id="btn-new-project" class="icon-btn"><i data-lucide="plus"></i></button></h3>
+                    <ul id="project-list">
+                        <!-- Projects injected here -->
+                    </ul>
+                </div>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="topbar">
+                <div class="search-container" style="position: relative;">
+                    <i data-lucide="search"></i>
+                    <input type="text" id="global-search" placeholder="Search tasks, wikis, projects..." autocomplete="off">
+                    <div id="search-results" class="search-results"></div>
+                </div>
+                <div class="user-profile">
+                    <div class="avatar">U</div>
+                </div>
+            </header>
+
+            <div id="view-container" class="view-container">
+                <!-- Dynamic views injected here -->
+            </div>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div id="modal-overlay" class="modal-overlay hidden">
+        <div id="modal-content" class="modal">
+            <!-- Modal content injected here -->
+        </div>
+    </div>
+
+    <script src="app.js" type="module"></script>
+</body>
+</html>
