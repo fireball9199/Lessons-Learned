@@ -1,28 +1,46 @@
+/**
+ * Antigravity Nexus Project Manager Client App
+ * --------------------------------------------
+ * Core frontend module handling real-time view updates, state machines,
+ * drag-and-drop boards, hierarchical wiki trees, slash commands markdown editing,
+ * search indices, and API REST communication.
+ */
+
 const API_URL = 'http://localhost:8003/api';
 
-// State
-let projects = [];
-let templates = [];
-let currentView = 'dashboard'; // 'dashboard', 'project'
-let currentProjectId = null;
-let currentProjectTab = 'kanban'; // 'kanban', 'wiki'
-let infoMinimized = false;
-let globalTags = [];
-let activeTagFilter = null;
-const expandedWikiPages = new Set();
-let activeWikiPageId = null;
-let currentProjectTasks = [];
-let currentUser = null;
-let authMode = 'login'; // 'login' or 'register'
+// --- Global Application State ---
+let projects = [];              // Local cache of system project objects
+let templates = [];             // Dynamic templates for custom parameters
+let currentView = 'dashboard';  // Active UI module: 'dashboard' or 'project'
+let currentProjectId = null;    // ID of active project container
+let currentProjectTab = 'kanban'; // Active project tab: 'kanban' or 'wiki'
+let infoMinimized = false;      // Toggle state of collapsible description card
+let globalTags = [];            // System tags for priority tagging
+let activeTagFilter = null;     // Filtering tag ID (null for all)
+const expandedWikiPages = new Set(); // Wiki nodes that are in expanded view
+let activeWikiPageId = null;    // ID of active wiki detail document page
+let currentProjectTasks = [];   // Cached tasks for slash mention referencing
+let currentUser = null;         // Authenticated user object registry
+let authMode = 'login';         // Auth overlay state machine: 'login' or 'register'
 
-// DOM Elements
+// --- Document Object Model Elements ---
 const projectListEl = document.getElementById('project-list');
 const viewContainerEl = document.getElementById('view-container');
 const btnNewProject = document.getElementById('btn-new-project');
 const modalOverlay = document.getElementById('modal-overlay');
 const modalContent = document.getElementById('modal-content');
 
-// --- API Methods ---
+// --- API Communication Helper ---
+
+/**
+ * Base method executing asynchronous API requests to the Python HTTP REST server.
+ * Ensures default JSON content headers are applied.
+ * 
+ * @param {string} endpoint - Target API path.
+ * @param {string} [method='GET'] - HTTP operation method type (GET, POST, PUT, DELETE).
+ * @param {Object|null} [body=null] - Object payload to serialize as JSON body.
+ * @returns {Promise<Object|null>} Decoded server JSON data or null on error.
+ */
 async function fetchAPI(endpoint, method = 'GET', body = null) {
     const options = {
         method,
@@ -40,7 +58,14 @@ async function fetchAPI(endpoint, method = 'GET', body = null) {
     }
 }
 
-// --- Authentication State Machine ---
+// --- Session & Authentication Controls ---
+
+/**
+ * Validates current session state against the auth credentials check route.
+ * Renders registration/login cards or switches on main application features.
+ * 
+ * @returns {Promise<boolean>} Resolves True if user is authorized, False otherwise.
+ */
 async function checkAuthState() {
     const authOverlayContainer = document.getElementById('auth-overlay-container');
     const appContainer = document.getElementById('app-container');
@@ -58,7 +83,7 @@ async function checkAuthState() {
         authOverlayContainer.innerHTML = '';
         appContainer.classList.remove('hidden');
         
-        // Fill topbar/sidebar profile tags
+        // Fill profile badges using username initials
         const initials = currentUser.username.slice(0, 2).toUpperCase();
         
         const sidebarAvatar = document.getElementById('sidebar-avatar');
@@ -78,6 +103,9 @@ async function checkAuthState() {
     }
 }
 
+/**
+ * Render glassmorphic modal login or registration card forms.
+ */
 function renderGlassmorphicAuthOverlay() {
     const container = document.getElementById('auth-overlay-container');
     if (!container) return;
@@ -148,18 +176,26 @@ function renderGlassmorphicAuthOverlay() {
     lucide.createIcons();
 }
 
+/**
+ * Toggle the auth overlay state machine mode.
+ * 
+ * @param {string} mode - 'login' or 'register'.
+ */
 window.switchAuthMode = (mode) => {
     authMode = mode;
     renderGlassmorphicAuthOverlay();
 };
 
+/**
+ * Handle form submission logging the user in. Sets HttpOnly cookies asynchronously.
+ */
 window.handleUserLogin = async () => {
     const username = document.getElementById('auth-username').value;
     const password = document.getElementById('auth-password').value;
     if (!username || !password) return;
     
     const res = await fetchAPI('/auth/login', 'POST', { username, password });
-    if (res && res.username) {
+    if (res && res.user) {
         const authorized = await checkAuthState();
         if (authorized) {
             await resumeAppFetchesAndRouting();
@@ -169,6 +205,9 @@ window.handleUserLogin = async () => {
     }
 };
 
+/**
+ * Handle registration form submissions to sign up a new user.
+ */
 window.handleUserRegister = async () => {
     const username = document.getElementById('auth-username').value;
     const email = document.getElementById('auth-email').value;
@@ -185,6 +224,9 @@ window.handleUserRegister = async () => {
     }
 };
 
+/**
+ * Perform signout processes clearing application states and invalidating session token records.
+ */
 window.handleUserLogout = async () => {
     if (confirm('Are you sure you want to sign out?')) {
         await fetchAPI('/auth/logout', 'POST');
@@ -194,6 +236,9 @@ window.handleUserLogout = async () => {
     }
 };
 
+/**
+ * Pre-load primary database elements upon successful user authentication before running hash router.
+ */
 async function resumeAppFetchesAndRouting() {
     await loadTemplates();
     await loadProjects();
@@ -201,20 +246,24 @@ async function resumeAppFetchesAndRouting() {
     handleRoute();
 }
 
-// --- Initialization ---
+// --- App Initialization ---
+
+/**
+ * Entrypoint bootstrap routine triggered on DOM content ready state.
+ */
 async function init() {
     lucide.createIcons();
     
-    // Check auth state
+    // Check session authentication status
     const authorized = await checkAuthState();
     if (authorized) {
         await resumeAppFetchesAndRouting();
     }
     
-    // Hash routing
+    // Listen for hash address changes
     window.addEventListener('hashchange', handleRoute);
 
-    // Global Listeners
+    // Attach static triggers
     btnNewProject.addEventListener('click', showNewProjectModal);
     
     modalOverlay.addEventListener('click', (e) => {
@@ -222,6 +271,9 @@ async function init() {
     });
 }
 
+/**
+ * Evaluate window hash changes to update application views.
+ */
 function handleRoute() {
     const hash = window.location.hash.slice(1) || 'dashboard';
     const parts = hash.split('/');
@@ -251,16 +303,26 @@ function handleRoute() {
     updateSidebarActiveState();
 }
 
-// --- Sidebar & Navigation ---
+// --- Navigation Sidebar Operations ---
+
+/**
+ * Fetch project lists and update sidebar controls.
+ */
 async function loadProjects() {
     projects = await fetchAPI('/projects') || [];
     renderSidebarProjects();
 }
 
+/**
+ * Load system layout project templates.
+ */
 async function loadTemplates() {
     templates = await fetchAPI('/templates') || [];
 }
 
+/**
+ * Renders project list elements in the sidebar.
+ */
 function renderSidebarProjects() {
     projectListEl.innerHTML = projects.map(p => `
         <li>
@@ -273,6 +335,9 @@ function renderSidebarProjects() {
     updateSidebarActiveState();
 }
 
+/**
+ * Highlight active section in navigation sidebar based on current routing states.
+ */
 function updateSidebarActiveState() {
     document.querySelectorAll('.sidebar-nav a').forEach(a => a.classList.remove('active'));
     if (currentView === 'dashboard') {
@@ -282,11 +347,14 @@ function updateSidebarActiveState() {
     }
 }
 
-// --- Views ---
+// --- Dashboard Component ---
+
+/**
+ * Renders the dashboard module. Includes project status boards or shows helpful onboarding message cards.
+ */
 function renderDashboard() {
     const columns = ['Planning', 'Active', 'Completed', 'Archived'];
     
-    // --- UX UPGRADE: Empty-state Dashboard Welcome Card ---
     if (projects.length === 0) {
         viewContainerEl.innerHTML = `
             <div class="view-header">
@@ -340,7 +408,16 @@ function renderDashboard() {
     lucide.createIcons();
 }
 
-window.dragProject = (ev, id) => { ev.dataTransfer.setData("projectId", id); }
+/**
+ * Handle initial project card drag event sequence.
+ */
+window.dragProject = (ev, id) => { 
+    ev.dataTransfer.setData("projectId", id); 
+};
+
+/**
+ * Perform project status transitions when cards are dropped onto target status columns.
+ */
 window.dropProject = async (ev, status) => {
     ev.preventDefault();
     const projectId = ev.dataTransfer.getData("projectId");
@@ -349,8 +426,13 @@ window.dropProject = async (ev, status) => {
         await loadProjects();
         if(currentView === 'dashboard') renderDashboard();
     }
-}
+};
 
+// --- Project Layout Framework ---
+
+/**
+ * Render complete project board structure including status sheets, custom field arrays, and child view grids.
+ */
 async function renderProjectView() {
     const project = projects.find(p => p.id == currentProjectId);
     if (!project) return;
@@ -446,6 +528,9 @@ async function renderProjectView() {
     lucide.createIcons();
 }
 
+/**
+ * Toggle collapse and expand views of project details info cards.
+ */
 window.toggleInfo = () => {
     infoMinimized = !infoMinimized;
     const content = document.getElementById('info-content-area');
@@ -461,9 +546,16 @@ window.toggleInfo = () => {
         header.style.borderBottom = '1px solid var(--border-color)';
     }
     lucide.createIcons();
-}
+};
 
-// --- Kanban ---
+// --- Kanban Components & Interaction ---
+
+/**
+ * Generates badge markers reflecting task proximity to deadlines (overdue, soon, or calendar date).
+ * 
+ * @param {string} dueDateStr - ISO date string (YYYY-MM-DD).
+ * @returns {string} Compiled HTML badge markup.
+ */
 function getDueDateBadge(dueDateStr) {
     if (!dueDateStr) return '';
     const dueDate = new Date(dueDateStr + 'T23:59:59');
@@ -484,6 +576,12 @@ function getDueDateBadge(dueDateStr) {
     return `<span class="due-date-badge ${dueClass}"><i data-lucide="calendar"></i> ${escapeHTML(label)}</span>`;
 }
 
+/**
+ * Custom text parser swapping task relational brackets [[Task:123]] into interactive link bubbles.
+ * 
+ * @param {string} html - Raw Markdown output HTML.
+ * @returns {string} Processed HTML payload embedding click-to-edit task tags.
+ */
 function parseTaskMentions(html) {
     return html.replace(/\[\[Task:(\d+)\]\]/g, (match, taskId) => {
         const task = currentProjectTasks.find(t => t.id == taskId);
@@ -492,6 +590,12 @@ function parseTaskMentions(html) {
     });
 }
 
+/**
+ * Render Markdown content utilizing the imported marked library alongside custom task bracket parsers.
+ * 
+ * @param {string} content - Markdown markup content raw text block.
+ * @returns {string} Safe HTML payload string.
+ */
 function renderMarkdown(content) {
     if(!content) return '';
     const rawHtml = marked.parse(content);
@@ -499,9 +603,12 @@ function renderMarkdown(content) {
     return `<div class="markdown-body">${parsedHtml}</div>`;
 }
 
+/**
+ * Complete rebuild process rendering Kanban status sheets with custom tag filters, priority indicators, and progress meters.
+ */
 async function renderKanbanBoard() {
     const tasks = await fetchAPI(`/projects/${currentProjectId}/tasks`) || [];
-    currentProjectTasks = tasks; // Update cache
+    currentProjectTasks = tasks; // Cache updates for mentions dropdown checks
     const container = document.getElementById('project-content-area');
     
     const columns = ['To Do', 'In Progress', 'Review', 'Done'];
@@ -513,7 +620,7 @@ async function renderKanbanBoard() {
         'Done': 'Fully implemented and accepted milestones.'
     };
 
-    // Filter tasks if activeTagFilter is set
+    // Filter cards if active filters are selected
     let filteredTasks = tasks;
     if (activeTagFilter !== null) {
         filteredTasks = tasks.filter(t => t.tags && t.tags.some(tag => tag.id === activeTagFilter));
@@ -549,7 +656,7 @@ async function renderKanbanBoard() {
                         const priorityClass = (t.priority || 'Medium').toLowerCase();
                         const priorityBadge = `<span class="priority-badge ${priorityClass}">${escapeHTML(t.priority || 'Medium')}</span>`;
                         
-                        // Check subtasks progress
+                        // Formulate check progress bar
                         let subtasksList = [];
                         try { subtasksList = JSON.parse(t.subtasks || '[]'); } catch(e) {}
                         let progressHTML = '';
@@ -570,7 +677,7 @@ async function renderKanbanBoard() {
                             `;
                         }
                         
-                        // Tags
+                        // Tag pills
                         const tagPills = (t.tags || []).map(tag => `
                             <span class="tag-pill" style="background: ${tag.color};">
                                 ${escapeHTML(tag.name)}
@@ -578,6 +685,7 @@ async function renderKanbanBoard() {
                         `).join('');
                         const tagsContainer = t.tags && t.tags.length > 0 ? `<div class="task-tags">${tagPills}</div>` : '';
                         
+                        // User assignment bubbles
                         let assigneeHTML = '';
                         if (t.assignee && typeof t.assignee === 'object') {
                             const name = t.assignee.username || '';
@@ -658,6 +766,11 @@ async function renderKanbanBoard() {
     lucide.createIcons();
 }
 
+/**
+ * Handle tag filter selection toggle actions.
+ * 
+ * @param {number|null} tagId - ID of filtering tag pill, or null to clear.
+ */
 window.toggleTagFilter = (tagId) => {
     if (activeTagFilter === tagId) {
         activeTagFilter = null;
@@ -665,18 +778,29 @@ window.toggleTagFilter = (tagId) => {
         activeTagFilter = tagId;
     }
     renderKanbanBoard();
-}
+};
 
-window.allowDrop = (ev) => { ev.preventDefault(); }
-window.dragTask = (ev, id) => { ev.dataTransfer.setData("taskId", id); }
+window.allowDrop = (ev) => { ev.preventDefault(); };
+window.dragTask = (ev, id) => { ev.dataTransfer.setData("taskId", id); };
+
+/**
+ * Perform task status transformations when board task cards are dragged and dropped.
+ */
 window.dropTask = async (ev, status) => {
     ev.preventDefault();
     const taskId = ev.dataTransfer.getData("taskId");
     await fetchAPI(`/tasks/${taskId}`, 'PUT', { status });
     renderKanbanBoard();
-}
+};
 
-// --- Wiki ---
+// --- Relational Wiki System ---
+
+/**
+ * Formulate hierarchical tree matrices based on wiki parent_id variables.
+ * 
+ * @param {Array<Object>} wikis - Array of wiki database records.
+ * @returns {Array<Object>} Nest-arranged parent objects.
+ */
 function buildWikiTree(wikis) {
     const map = {};
     const roots = [];
@@ -697,6 +821,13 @@ function buildWikiTree(wikis) {
     return roots;
 }
 
+/**
+ * Dynamic recursive builder compiling HTML segments for tree navigation pages.
+ * 
+ * @param {Object} node - Relational wiki page object node.
+ * @param {number|null} activePageId - ID of currently active wiki detail page.
+ * @returns {string} Compiled HTML tree nodes.
+ */
 function renderWikiTreeNode(node, activePageId) {
     const hasChildren = node.children && node.children.length > 0;
     const isExpanded = expandedWikiPages.has(node.id);
@@ -737,10 +868,16 @@ function renderWikiTreeNode(node, activePageId) {
     `;
 }
 
+/**
+ * Route wiki content displays when tree items are clicked.
+ */
 window.handleWikiClick = (id) => {
     window.location.hash = `project/${currentProjectId}/wiki/${id}`;
-}
+};
 
+/**
+ * Expand or collapse child page hierarchies in the navigation list.
+ */
 window.toggleWikiNode = (event, id) => {
     event.stopPropagation();
     if (expandedWikiPages.has(id)) {
@@ -749,8 +886,11 @@ window.toggleWikiNode = (event, id) => {
         expandedWikiPages.add(id);
     }
     renderWikiView();
-}
+};
 
+/**
+ * Display the creation form overlay targeted to creating child pages under parents.
+ */
 window.showAddChildWikiModal = (event, parentId) => {
     event.stopPropagation();
     openModal(`
@@ -778,8 +918,11 @@ window.showAddChildWikiModal = (event, parentId) => {
     if (textarea) attachSlashCommands(textarea);
     
     document.getElementById('w-title').focus();
-}
+};
 
+/**
+ * Post a child page document under a designated parent page index.
+ */
 window.submitNewWikiWithParent = async (parentId) => {
     const title = document.getElementById('w-title').value;
     const content = document.getElementById('w-content').value;
@@ -794,8 +937,11 @@ window.submitNewWikiWithParent = async (parentId) => {
     } else {
         renderWikiView();
     }
-}
+};
 
+/**
+ * Remove a wiki document page. Triggers cascading deletions on matching children database indexes.
+ */
 window.deleteWikiPageDirect = async (event, id) => {
     event.stopPropagation();
     if (confirm('Are you sure you want to delete this page? Note that this will also delete all direct child pages.')) {
@@ -807,8 +953,11 @@ window.deleteWikiPageDirect = async (event, id) => {
             renderWikiView();
         }
     }
-}
+};
 
+/**
+ * Recompile and display documentation layouts with sidebar hierarchical trees.
+ */
 async function renderWikiView() {
     const wikis = await fetchAPI(`/projects/${currentProjectId}/wikis`) || [];
     currentProjectTasks = await fetchAPI(`/projects/${currentProjectId}/tasks`) || []; // Ensure tasks cache is loaded
@@ -859,8 +1008,9 @@ async function renderWikiView() {
     lucide.createIcons();
 }
 
-
-
+/**
+ * Commit alterations in project info configurations (descriptions, names, custom parameters).
+ */
 window.saveProjectInfo = async () => {
     const project = projects.find(p => p.id == currentProjectId);
     const name = document.getElementById('project-name-edit').value;
@@ -882,19 +1032,31 @@ window.saveProjectInfo = async () => {
     await loadProjects();
     renderProjectView();
     alert('Project info saved!');
-}
+};
 
-// --- Modals ---
+// --- Modal Utilities ---
+
+/**
+ * Inject HTML structures and reveal overlays.
+ * 
+ * @param {string} html - HTML structure template.
+ */
 function openModal(html) {
     modalContent.innerHTML = html;
     modalOverlay.classList.remove('hidden');
     lucide.createIcons();
 }
 
+/**
+ * Terminate open overlays.
+ */
 window.closeModal = () => {
     modalOverlay.classList.add('hidden');
-}
+};
 
+/**
+ * Show the standard Project Creation Modal.
+ */
 window.showNewProjectModal = () => {
     openModal(`
         <div class="modal-header">
@@ -932,8 +1094,11 @@ window.showNewProjectModal = () => {
         </div>
     `);
     document.getElementById('p-name').focus();
-}
+};
 
+/**
+ * Submit creation details for formulating a new project.
+ */
 window.submitNewProject = async () => {
     const name = document.getElementById('p-name').value;
     const desc = document.getElementById('p-desc').value;
@@ -944,8 +1109,11 @@ window.submitNewProject = async () => {
     closeModal();
     await loadProjects();
     if(currentView === 'dashboard') renderDashboard();
-}
+};
 
+/**
+ * Reveal new card task sheet overlays.
+ */
 window.showNewTaskModal = () => {
     openModal(`
         <div class="modal-header">
@@ -970,8 +1138,11 @@ window.showNewTaskModal = () => {
         </div>
     `);
     document.getElementById('t-title').focus();
-}
+};
 
+/**
+ * Commit new board tasks.
+ */
 window.submitNewTask = async () => {
     const title = document.getElementById('t-title').value;
     const desc = document.getElementById('t-desc').value;
@@ -980,8 +1151,11 @@ window.submitNewTask = async () => {
     await fetchAPI('/tasks', 'POST', { project_id: currentProjectId, title, description: desc, status: 'To Do' });
     closeModal();
     renderKanbanBoard();
-}
+};
 
+/**
+ * Show wiki creation overlays.
+ */
 window.showNewWikiModal = () => {
     openModal(`
         <div class="modal-header">
@@ -1009,8 +1183,11 @@ window.showNewWikiModal = () => {
     if (textarea) attachSlashCommands(textarea);
     
     document.getElementById('w-title').focus();
-}
+};
 
+/**
+ * Save new documentation wiki pages.
+ */
 window.submitNewWiki = async () => {
     const title = document.getElementById('w-title').value;
     const content = document.getElementById('w-content').value;
@@ -1019,9 +1196,10 @@ window.submitNewWiki = async () => {
     await fetchAPI('/wikis', 'POST', { project_id: currentProjectId, title, content });
     closeModal();
     renderWikiView();
-}
+};
 
-// --- Search ---
+// --- Autocomplete Global Search Engine ---
+
 const searchInput = document.getElementById('global-search');
 const searchResults = document.getElementById('search-results');
 
@@ -1031,6 +1209,11 @@ searchInput.addEventListener('input', (e) => {
     searchTimeout = setTimeout(() => performSearch(e.target.value), 300);
 });
 
+/**
+ * Submits query text to search indices matching all models.
+ * 
+ * @param {string} query - Keyword query phrase.
+ */
 async function performSearch(query) {
     if (!query) {
         searchResults.classList.remove('active');
@@ -1055,6 +1238,9 @@ async function performSearch(query) {
     }
 }
 
+/**
+ * Route searches when result cards are clicked.
+ */
 window.handleSearchResultClick = (type, projectId) => {
     searchResults.classList.remove('active');
     searchInput.value = '';
@@ -1064,7 +1250,7 @@ window.handleSearchResultClick = (type, projectId) => {
     } else if (type === 'wiki') {
         window.location.hash = `project/${projectId}/wiki`;
     }
-}
+};
 
 document.addEventListener('click', (e) => {
     if (!e.target.closest('.search-container')) {
@@ -1072,6 +1258,11 @@ document.addEventListener('click', (e) => {
     }
 });
 
+// --- Template System Controls ---
+
+/**
+ * Open schema custom field template options.
+ */
 window.showSettingsModal = () => {
     openModal(`
         <div class="modal-header">
@@ -1120,15 +1311,18 @@ window.showSettingsModal = () => {
             <button class="btn-primary" onclick="submitNewTemplate()">Save Template</button>
         </div>
     `);
-}
+};
 
+/**
+ * Validate and submit new custom project templates.
+ */
 window.submitNewTemplate = async () => {
     const name = document.getElementById('tpl-name').value;
     const fieldsRaw = document.getElementById('tpl-fields').value;
     if (!name) return;
     
     try {
-        JSON.parse(fieldsRaw); // Validate JSON
+        JSON.parse(fieldsRaw); // Validates basic format matches JSON specs
         await fetchAPI('/templates', 'POST', { name, fields: fieldsRaw });
         await loadTemplates();
         closeModal();
@@ -1136,9 +1330,15 @@ window.submitNewTemplate = async () => {
     } catch(e) {
         alert('Invalid JSON in fields definition.');
     }
-}
+};
 
-// --- Split-view Large Task Modal & Helpers ---
+// --- Split-View Large Task Detail Modals ---
+
+/**
+ * Re-render and open deep-dive task dialog overlays carrying checklists, comments, and backlinks.
+ * 
+ * @param {number} id - Target task ID record database index.
+ */
 window.editTaskModal = async (id) => {
     const tasks = await fetchAPI(`/projects/${currentProjectId}/tasks`) || [];
     const task = tasks.find(t => t.id == id);
@@ -1148,6 +1348,7 @@ window.editTaskModal = async (id) => {
     const wikis = await fetchAPI(`/projects/${currentProjectId}/wikis`) || [];
     const users = await fetchAPI('/users') || [];
     
+    // Reverse reference search finding all wikis linking back to this task ID
     const backlinks = wikis.filter(wiki => {
         const regex = new RegExp(`\\[\\[Task:\\s*${id}\\s*\\]\\]`, 'i');
         return regex.test(wiki.content || '');
@@ -1182,7 +1383,7 @@ window.editTaskModal = async (id) => {
                             <textarea id="task-desc-input" class="form-control" style="display: none; min-height: 120px;" onblur="window.saveDescEditing(${task.id})">${escapeHTML(task.description || '')}</textarea>
                         </div>
                         
-                        <!-- Subtasks -->
+                        <!-- Checklist -->
                         <div>
                             <label style="display:block; color:var(--text-secondary); margin-bottom: 8px; font-size: 0.85rem; font-weight:600; text-transform:uppercase;">Subtasks Checklist</label>
                             <div id="subtasks-list-container"></div>
@@ -1192,7 +1393,7 @@ window.editTaskModal = async (id) => {
                             </div>
                         </div>
                         
-                        <!-- Comments -->
+                        <!-- Comment Thread -->
                         <div class="comments-section">
                             <label style="display:block; color:var(--text-secondary); margin-bottom: 4px; font-size: 0.85rem; font-weight:600; text-transform:uppercase;">Activity & Comments</label>
                             <div id="comments-list-container" class="comments-list"></div>
@@ -1285,8 +1486,14 @@ window.editTaskModal = async (id) => {
     if (commentInput) attachSlashCommands(commentInput);
     
     lucide.createIcons();
-}
+};
 
+/**
+ * Render list checklist subtasks into container grids.
+ * 
+ * @param {number} taskId - Task parent index.
+ * @param {Array<Object>} subtasksList - Checklist data array items.
+ */
 function renderSubtasksChecklist(taskId, subtasksList) {
     const listContainer = document.getElementById('subtasks-list-container');
     if (!listContainer) return;
@@ -1301,6 +1508,9 @@ function renderSubtasksChecklist(taskId, subtasksList) {
     lucide.createIcons();
 }
 
+/**
+ * Toggle check progress of a checklist item.
+ */
 window.toggleSubtask = async (taskId, index) => {
     const tasks = await fetchAPI(`/projects/${currentProjectId}/tasks`) || [];
     const task = tasks.find(t => t.id == taskId);
@@ -1315,8 +1525,11 @@ window.toggleSubtask = async (taskId, index) => {
         renderSubtasksChecklist(taskId, subtasksList);
         if (currentProjectTab === 'kanban') renderKanbanBoard();
     }
-}
+};
 
+/**
+ * Remove an item from checklist list.
+ */
 window.deleteSubtask = async (taskId, index) => {
     const tasks = await fetchAPI(`/projects/${currentProjectId}/tasks`) || [];
     const task = tasks.find(t => t.id == taskId);
@@ -1329,8 +1542,11 @@ window.deleteSubtask = async (taskId, index) => {
     await fetchAPI(`/tasks/${taskId}`, 'PUT', { subtasks: JSON.stringify(subtasksList) });
     renderSubtasksChecklist(taskId, subtasksList);
     if (currentProjectTab === 'kanban') renderKanbanBoard();
-}
+};
 
+/**
+ * Add a new checklist task record.
+ */
 window.addSubtask = async (taskId) => {
     const input = document.getElementById('new-subtask-title');
     if (!input || !input.value.trim()) return;
@@ -1348,8 +1564,11 @@ window.addSubtask = async (taskId) => {
     input.value = '';
     renderSubtasksChecklist(taskId, subtasksList);
     if (currentProjectTab === 'kanban') renderKanbanBoard();
-}
+};
 
+/**
+ * Perform task record key value mutations (titles, statuses, priorities, due dates).
+ */
 window.updateTaskField = async (taskId, field, value) => {
     const data = {};
     if (field === 'assigned_to') {
@@ -1359,8 +1578,11 @@ window.updateTaskField = async (taskId, field, value) => {
     }
     await fetchAPI(`/tasks/${taskId}`, 'PUT', data);
     if (currentProjectTab === 'kanban') renderKanbanBoard();
-}
+};
 
+/**
+ * Toggle task-to-tag relationships.
+ */
 window.toggleTaskTagAssignment = async (taskId, tagId, checkboxEl) => {
     if (checkboxEl.checked) {
         await fetchAPI(`/tasks/${taskId}/tags`, 'POST', { tag_id: tagId });
@@ -1368,8 +1590,11 @@ window.toggleTaskTagAssignment = async (taskId, tagId, checkboxEl) => {
         await fetchAPI(`/tasks/${taskId}/tags/${tagId}`, 'DELETE');
     }
     if (currentProjectTab === 'kanban') renderKanbanBoard();
-}
+};
 
+/**
+ * Post an activity comment feedback update onto card tasks.
+ */
 window.postTaskComment = async (taskId) => {
     const input = document.getElementById('new-comment-input');
     if (!input || !input.value.trim()) return;
@@ -1379,8 +1604,11 @@ window.postTaskComment = async (taskId) => {
     
     const comments = await fetchAPI(`/tasks/${taskId}/comments`) || [];
     renderCommentsList(comments);
-}
+};
 
+/**
+ * Re-render complete comment list elements.
+ */
 function renderCommentsList(comments) {
     const container = document.getElementById('comments-list-container');
     if (!container) return;
@@ -1404,14 +1632,20 @@ function renderCommentsList(comments) {
     container.scrollTop = container.scrollHeight;
 }
 
+/**
+ * Terminate a task entirely, cleaning cascading database configurations.
+ */
 window.deleteTaskDirect = async (taskId) => {
     if (confirm('Are you sure you want to delete this task? This will remove all associated comments and tag assignments.')) {
         await fetchAPI(`/tasks/${taskId}`, 'DELETE');
         closeModal();
         if (currentProjectTab === 'kanban') renderKanbanBoard();
     }
-}
+};
 
+/**
+ * Transition description nodes from markdown preview blocks into interactive textarea forms.
+ */
 window.enableDescEditing = () => {
     const preview = document.getElementById('task-desc-preview');
     const input = document.getElementById('task-desc-input');
@@ -1419,8 +1653,11 @@ window.enableDescEditing = () => {
     preview.style.display = 'none';
     input.style.display = 'block';
     input.focus();
-}
+};
 
+/**
+ * Save description modifications and transition element structures back to markdown previews.
+ */
 window.saveDescEditing = async (taskId) => {
     const preview = document.getElementById('task-desc-preview');
     const input = document.getElementById('task-desc-input');
@@ -1435,8 +1672,11 @@ window.saveDescEditing = async (taskId) => {
     lucide.createIcons();
     
     if (currentProjectTab === 'kanban') renderKanbanBoard();
-}
+};
 
+/**
+ * Open edit overlays targeting designated wiki indices.
+ */
 window.editWikiModal = async (wikiId) => {
     const wikis = await fetchAPI(`/projects/${currentProjectId}/wikis`) || [];
     const wiki = wikis.find(w => w.id == wikiId);
@@ -1468,8 +1708,11 @@ window.editWikiModal = async (wikiId) => {
     if (textarea) {
         attachSlashCommands(textarea);
     }
-}
+};
 
+/**
+ * Commit alterations targeting designated wiki database page indexes.
+ */
 window.submitEditWiki = async (wikiId) => {
     const title = document.getElementById('w-edit-title').value;
     const content = document.getElementById('w-edit-content').value;
@@ -1478,9 +1721,10 @@ window.submitEditWiki = async (wikiId) => {
     await fetchAPI(`/wikis/${wikiId}`, 'PUT', { title, content });
     closeModal();
     renderWikiView();
-}
+};
 
-// --- Slash Commands popover dropdown autocomplete helper ---
+// --- Slash-Commands Autocomplete Popover Dropdowns ---
+
 const slashCommands = [
     { id: 'h1', label: 'Heading 1', icon: 'heading-1', text: '# ' },
     { id: 'h2', label: 'Heading 2', icon: 'heading-2', text: '## ' },
@@ -1489,6 +1733,12 @@ const slashCommands = [
     { id: 'task', label: 'Mention Task', icon: 'link', text: '[[Task:' }
 ];
 
+/**
+ * Calculates absolute text coordinates to position autocomplete selectors beneath textareas.
+ * 
+ * @param {HTMLTextAreaElement} textarea - Target text area editor index.
+ * @param {HTMLDivElement} dropdown - Dropdown panel container.
+ */
 function positionDropdown(textarea, dropdown) {
     const rect = textarea.getBoundingClientRect();
     dropdown.style.position = 'fixed';
@@ -1497,10 +1747,15 @@ function positionDropdown(textarea, dropdown) {
     dropdown.style.zIndex = '9999';
 }
 
+/**
+ * Attach relational key listener sequences supporting slash autocomplete triggers inside editors.
+ * 
+ * @param {HTMLTextAreaElement} textarea - Target textarea node to capture triggers.
+ */
 function attachSlashCommands(textarea) {
     let dropdown = null;
     let selectedIndex = 0;
-    let currentMode = 'commands'; 
+    let currentMode = 'commands'; // Mode indices: 'commands' or 'tasks' search
     let projectTasks = [];
 
     function closeDropdown() {
@@ -1648,7 +1903,13 @@ function attachSlashCommands(textarea) {
     });
 }
 
-// --- Onboarding & Utility Handlers ---
+// --- Onboarding & Helper Utilities ---
+
+/**
+ * Compiles HTML templates for pro-tip onboarding banners highlighting editor options.
+ * 
+ * @returns {string} Compiled HTML structures.
+ */
 function getSlashBannerHTML() {
     if (localStorage.getItem('slash_banner_dismissed') === 'true') return '';
     return `
@@ -1664,11 +1925,17 @@ function getSlashBannerHTML() {
     `;
 }
 
+/**
+ * Register dismiss events clearing active onboarding banners across views.
+ */
 window.dismissSlashBanner = () => {
     localStorage.setItem('slash_banner_dismissed', 'true');
     document.querySelectorAll('.slash-banner').forEach(el => el.remove());
-}
+};
 
+/**
+ * Formulate sample JSON models matching project templates schemas.
+ */
 window.copyExampleSchema = () => {
     const sample = [
         { "name": "Sprint Cycle", "type": "number" },
@@ -1687,9 +1954,14 @@ window.copyExampleSchema = () => {
             alert('Schema loaded into editor. Copy-paste manual backup ready!');
         }
     }
-}
+};
 
-// Utils
+/**
+ * Escapes characters carrying safety issues inside input text parameters to neutral strings.
+ * 
+ * @param {string} str - Raw text string input.
+ * @returns {string} Clean parsed text.
+ */
 function escapeHTML(str) {
     if (!str) return '';
     return str.replace(/[&<>'"]/g, 
@@ -1703,5 +1975,5 @@ function escapeHTML(str) {
     );
 }
 
-// Start
+// Attach starting event listener sequence
 document.addEventListener('DOMContentLoaded', init);
