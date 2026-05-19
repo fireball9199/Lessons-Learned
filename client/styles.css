@@ -52,7 +52,9 @@ body {
 /* Sidebar */
 .sidebar {
     width: var(--sidebar-width);
-    background-color: var(--bg-secondary);
+    background-color: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
     border-right: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
@@ -264,6 +266,14 @@ body {
     margin-right: 8px;
 }
 
+.user-profile {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
 .user-profile .avatar {
     width: 36px;
     height: 36px;
@@ -273,12 +283,35 @@ body {
     align-items: center;
     justify-content: center;
     font-weight: bold;
-    cursor: pointer;
-    transition: transform var(--transition-fast);
+    color: white;
+    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px rgba(99, 102, 241, 0.4), 0 0 12px rgba(99, 102, 241, 0.3);
+    transition: all var(--transition-smooth);
 }
 
-.user-profile .avatar:hover {
-    transform: scale(1.05);
+.user-profile:hover .avatar {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px rgba(99, 102, 241, 0.8), 0 0 20px rgba(99, 102, 241, 0.6);
+}
+
+/* Status indicator dot */
+.user-profile::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 10px;
+    height: 10px;
+    background-color: var(--success);
+    border: 2px solid var(--bg-primary);
+    border-radius: 50%;
+    box-shadow: 0 0 8px var(--success);
+    transition: all var(--transition-smooth);
+}
+
+.user-profile:hover::after {
+    transform: scale(1.1);
+    bottom: -3px;
+    right: -3px;
 }
 
 .view-container {
@@ -392,6 +425,39 @@ body {
     border-color: var(--accent-primary);
     transform: translateY(-2px);
     box-shadow: var(--shadow-md);
+}
+
+/* Premium pulsing/breathing danger glow for High/Critical task cards */
+.task-card.priority-high {
+    border-color: rgba(249, 115, 22, 0.4);
+    animation: breathingHighGlow 3s infinite ease-in-out;
+}
+
+.task-card.priority-critical {
+    border-color: rgba(239, 68, 68, 0.4);
+    animation: breathingCriticalGlow 3s infinite ease-in-out;
+}
+
+@keyframes breathingHighGlow {
+    0%, 100% {
+        box-shadow: 0 0 4px rgba(249, 115, 22, 0.15), 0 2px 4px rgba(0, 0, 0, 0.1);
+        border-color: rgba(249, 115, 22, 0.35);
+    }
+    50% {
+        box-shadow: 0 0 12px rgba(249, 115, 22, 0.5), 0 2px 4px rgba(0, 0, 0, 0.1);
+        border-color: rgba(249, 115, 22, 0.7);
+    }
+}
+
+@keyframes breathingCriticalGlow {
+    0%, 100% {
+        box-shadow: 0 0 4px rgba(239, 68, 68, 0.2), 0 2px 4px rgba(0, 0, 0, 0.1);
+        border-color: rgba(239, 68, 68, 0.4);
+    }
+    50% {
+        box-shadow: 0 0 16px rgba(239, 68, 68, 0.65), 0 2px 4px rgba(0, 0, 0, 0.1);
+        border-color: rgba(239, 68, 68, 0.8);
+    }
 }
 
 .task-card h4 {
@@ -650,10 +716,766 @@ body {
 .form-control:focus {
     outline: none;
     border-color: var(--accent-primary);
-    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+    box-shadow: 0 0 8px rgba(99, 102, 241, 0.4);
 }
 
 textarea.form-control {
     resize: vertical;
     min-height: 100px;
 }
+
+/* ==========================================================================
+   PACKAGE A: Agile Task Enhancements & Styling
+   ========================================================================== */
+
+/* Priorities */
+.priority-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    width: fit-content;
+}
+.priority-badge.low { background-color: rgba(148, 163, 184, 0.15); color: var(--text-secondary); }
+.priority-badge.medium { background-color: rgba(99, 102, 241, 0.15); color: var(--accent-primary); }
+.priority-badge.high { background-color: rgba(249, 115, 22, 0.15); color: #f97316; }
+.priority-badge.critical { 
+    background-color: rgba(239, 68, 68, 0.15); 
+    color: var(--danger); 
+    animation: glowDanger 2s infinite; 
+}
+
+@keyframes glowDanger {
+    0%, 100% { box-shadow: 0 0 5px rgba(239, 68, 68, 0.2); }
+    50% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.5); }
+}
+
+/* Tags on cards & filters */
+.task-tags {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+.tag-pill {
+    font-size: 0.65rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: white;
+}
+.tag-pill i {
+    width: 10px;
+    height: 10px;
+}
+.filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    background: var(--bg-glass);
+    backdrop-filter: blur(8px);
+    padding: 8px 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+}
+.filter-title {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-right: 8px;
+}
+.filter-tag {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 12px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all var(--transition-fast);
+    opacity: 0.75;
+}
+.filter-tag:hover {
+    opacity: 1;
+    transform: translateY(-1px);
+}
+.filter-tag.active {
+    opacity: 1;
+    border-color: var(--text-primary);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.1);
+}
+
+/* Due dates */
+.due-date-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.05);
+    padding: 2px 6px;
+    border-radius: 4px;
+    margin-top: 8px;
+    font-weight: 500;
+}
+.due-date-badge.soon {
+    color: #f97316;
+    background: rgba(249, 115, 22, 0.1);
+}
+.due-date-badge.overdue {
+    color: var(--danger);
+    background: rgba(239, 68, 68, 0.15);
+    font-weight: 700;
+}
+
+/* Subtask progress bar */
+.progress-container {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.progress-info {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.65rem;
+    color: var(--text-secondary);
+}
+.progress-bar-bg {
+    width: 100%;
+    height: 4px;
+    background-color: var(--border-color);
+    border-radius: 2px;
+    overflow: hidden;
+}
+.progress-bar-fill {
+    height: 100%;
+    background-color: var(--success);
+    width: 0%;
+    transition: width var(--transition-smooth);
+}
+
+/* Large Split Detail Drawer/Modal */
+.modal.large {
+    width: 850px;
+    max-width: 95vw;
+}
+.task-detail-layout {
+    display: grid;
+    grid-template-columns: 1.7fr 1fr;
+    gap: 24px;
+    margin-top: 8px;
+}
+.task-detail-left {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    border-right: 1px solid var(--border-color);
+    padding-right: 24px;
+}
+.task-detail-right {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+.subtask-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.02);
+    margin-bottom: 4px;
+    transition: background var(--transition-fast);
+}
+.subtask-item:hover {
+    background: rgba(255,255,255,0.05);
+}
+.subtask-item input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    cursor: pointer;
+    accent-color: var(--success);
+}
+.subtask-item span {
+    position: relative;
+    transition: color var(--transition-smooth);
+}
+
+.subtask-item span::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 0;
+    height: 1px;
+    background-color: var(--text-secondary);
+    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transform: translateY(-50%);
+}
+
+.subtask-item.completed span {
+    color: var(--text-secondary);
+}
+
+.subtask-item.completed span::after {
+    width: 100%;
+}
+
+/* Task comments section */
+.comments-section {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.comments-list {
+    max-height: 200px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-right: 4px;
+}
+.comment-card {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.comment-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+.comment-body {
+    font-size: 0.8rem;
+    color: var(--text-primary);
+    line-height: 1.4;
+}
+.comment-input-area {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+/* ==========================================================================
+   PACKAGE B: Relational Knowledge Workspace & Hierarchical Page Tree
+   ========================================================================== */
+
+/* Directory page tree structure */
+.wiki-tree-item {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 2px;
+}
+.wiki-tree-row {
+    display: flex;
+    align-items: center;
+    padding: 6px 8px;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 0.85rem;
+    transition: all var(--transition-fast);
+    gap: 6px;
+    user-select: none;
+}
+.wiki-tree-row:hover {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+}
+.wiki-tree-row.active {
+    background-color: rgba(99, 102, 241, 0.1);
+    color: var(--accent-primary);
+    font-weight: 600;
+}
+.wiki-tree-children {
+    padding-left: 12px;
+    border-left: 1px dashed var(--border-color);
+    margin-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.wiki-toggle-btn {
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+.wiki-toggle-btn:hover {
+    color: var(--text-primary);
+    background: rgba(255,255,255,0.05);
+}
+
+/* Relational live Wiki task mention link card */
+.wiki-task-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(99, 102, 241, 0.1);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    color: var(--accent-primary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 12px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all var(--transition-fast);
+}
+.wiki-task-badge:hover {
+    background: rgba(99, 102, 241, 0.2);
+    box-shadow: 0 0 8px rgba(99, 102, 241, 0.3);
+    transform: translateY(-1px);
+}
+
+/* Slash commands completions popover dropdown */
+.slash-dropdown {
+    position: absolute;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    z-index: 250;
+    width: 220px;
+    max-height: 220px;
+    overflow-y: auto;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: flex;
+    flex-direction: column;
+}
+.slash-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+.slash-item:hover, .slash-item.active {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+}
+.slash-item i {
+    width: 14px;
+    height: 14px;
+    color: var(--accent-primary);
+}
+
+/* ==========================================================================
+   UX UPGRADE SYSTEM: Onboarding, Tooltips & Help Utilities
+   ========================================================================== */
+
+/* 1. Contextual Help Indicators (Glassmorphic Tooltips) */
+.help-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    cursor: pointer;
+    margin-left: 8px;
+    vertical-align: middle;
+    transition: color var(--transition-fast), transform var(--transition-fast);
+}
+
+.help-icon:hover {
+    color: var(--accent-primary);
+    transform: scale(1.1);
+}
+
+.tooltip-container {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.tooltip-bubble {
+    position: absolute;
+    bottom: 125%;
+    left: 50%;
+    transform: translateX(-50%) translateY(4px);
+    background: var(--bg-glass);
+    border: 1px solid var(--border-color);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-radius: var(--radius-md);
+    padding: 12px;
+    width: 240px;
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    line-height: 1.4;
+    box-shadow: var(--shadow-md), 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+    z-index: 9999;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition-fast), transform var(--transition-fast);
+}
+
+.tooltip-container:hover .tooltip-bubble {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+}
+
+/* 2. Inline Field Descriptions */
+.field-desc {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    margin-top: 4px;
+    display: block;
+    line-height: 1.3;
+}
+
+/* 3. Slash Command Onboarding Banner */
+.slash-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(99, 102, 241, 0.1);
+    border: 1px solid rgba(99, 102, 241, 0.25);
+    border-radius: var(--radius-md);
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    font-size: 0.8rem;
+    color: var(--text-primary);
+    backdrop-filter: blur(12px);
+    animation: fadeIn var(--transition-smooth);
+}
+
+.slash-banner-content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    line-height: 1.4;
+}
+
+.slash-banner-content code {
+    background: rgba(255, 255, 255, 0.1);
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-family: monospace;
+    color: var(--accent-primary);
+}
+
+.slash-banner-content i {
+    color: var(--accent-primary);
+    flex-shrink: 0;
+}
+
+.slash-banner-close {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 2px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    transition: color var(--transition-fast);
+    margin-left: 8px;
+}
+
+.slash-banner-close:hover {
+    color: var(--text-primary);
+}
+
+/* 4. Empty-state Dashboard & Welcomes */
+.empty-state-card {
+    grid-column: 1 / -1;
+    background: var(--bg-secondary);
+    border: 2px dashed var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 48px 32px;
+    text-align: center;
+    max-width: 580px;
+    margin: 40px auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    box-shadow: var(--shadow-md);
+    backdrop-filter: blur(8px);
+    animation: modalSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.empty-state-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: rgba(99, 102, 241, 0.1);
+    color: var(--accent-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+    box-shadow: var(--shadow-glow);
+}
+
+.empty-state-card h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.empty-state-card p {
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+    line-height: 1.6;
+}
+
+.empty-state-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+/* 5. Dotted Empty Columns Placeholders */
+.empty-column-placeholder {
+    border: 2px dashed rgba(51, 65, 85, 0.6);
+    border-radius: var(--radius-md);
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.empty-column-placeholder:hover {
+    border-color: rgba(99, 102, 241, 0.4);
+    background-color: rgba(99, 102, 241, 0.02);
+}
+
+/* 6. Copy Buttons & JSON Schemas */
+.json-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.json-copy-btn {
+    background: rgba(99, 102, 241, 0.1);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    color: var(--accent-primary);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all var(--transition-fast);
+}
+
+.json-copy-btn:hover {
+    background: var(--accent-primary);
+    color: white;
+    box-shadow: var(--shadow-glow);
+}
+
+/* ==========================================================================
+   PHASE 5: Authentication & Relational Assignment Custom Layouts
+   ========================================================================== */
+
+/* Glassmorphic Auth Overlay Container */
+#auth-overlay-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: radial-gradient(circle at center, rgba(15, 23, 42, 0.9) 0%, rgba(10, 15, 30, 0.98) 100%);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Glassmorphic Onboarding Panel */
+.auth-panel {
+    background: rgba(30, 41, 59, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 40px;
+    width: 100%;
+    max-width: 440px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5),
+                0 0 40px rgba(99, 102, 241, 0.15);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    text-align: center;
+    animation: authPanelSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes authPanelSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.auth-panel h2 {
+    font-size: 1.8rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, #fff 0%, #cbd5e1 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.auth-panel p {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    margin-bottom: 28px;
+}
+
+.auth-panel .form-group {
+    text-align: left;
+    margin-bottom: 20px;
+}
+
+.auth-panel label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 6px;
+}
+
+.auth-panel input {
+    background: rgba(15, 23, 42, 0.6);
+    border: 1px solid var(--border-color);
+    color: #fff;
+    font-size: 0.95rem;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    transition: all var(--transition-fast);
+}
+
+.auth-panel input:focus {
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 12px rgba(99, 102, 241, 0.3);
+    background: rgba(15, 23, 42, 0.8);
+}
+
+.auth-panel button {
+    margin-top: 10px;
+    padding: 12px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    width: 100%;
+    justify-content: center;
+}
+
+.auth-switch-text {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin-top: 20px;
+}
+
+.auth-switch-text a {
+    color: var(--accent-primary);
+    text-decoration: none;
+    font-weight: 600;
+    transition: color var(--transition-fast);
+}
+
+.auth-switch-text a:hover {
+    color: var(--accent-hover);
+    text-decoration: underline;
+}
+
+/* Assignee Avatar Bubble */
+.assignee-avatar-bubble {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-weight: 700;
+    color: #ffffff;
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-hover));
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    position: relative;
+    user-select: none;
+    text-transform: uppercase;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* Fallback styles when unassigned - Dashed empty state */
+.assignee-avatar-bubble.unassigned {
+    background: transparent !important;
+    border: 1px dashed var(--border-color);
+    color: var(--text-secondary);
+    cursor: pointer;
+    box-shadow: none;
+}
+
+.assignee-avatar-bubble.unassigned:hover {
+    border-color: var(--accent-primary);
+    color: var(--text-primary);
+    background: rgba(99, 102, 241, 0.05) !important;
+}
+
+/* Image overlay structure inside avatar bubble */
+.assignee-avatar-bubble img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+/* Footer structure alignment on Kanban cards */
+.task-card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.03);
+    padding-top: 8px;
+}
+
+/* Custom Select Draw Selector elements */
+.custom-select-container {
+    position: relative;
+    width: 100%;
+}
+
+
+

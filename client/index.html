@@ -11,6 +11,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body>
+    <div id="auth-overlay-container" class="hidden"></div>
     <div id="app-container">
         <!-- Sidebar -->
         <aside class="sidebar">
@@ -29,10 +30,23 @@
                     </ul>
                 </div>
             </nav>
-            <div style="padding: 16px; border-top: 1px solid var(--border-color);">
+            <div style="padding: 16px; border-top: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px;">
                 <a href="javascript:void(0)" class="nav-item" onclick="showSettingsModal()">
                     <i data-lucide="settings"></i> Settings
                 </a>
+            </div>
+            <!-- Sidebar User Profile Info Panel -->
+            <div id="sidebar-user-panel" style="padding: 16px; border-top: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+                <div style="display: flex; align-items: center; gap: 8px; overflow: hidden; flex: 1;">
+                    <div id="sidebar-avatar" class="assignee-avatar-bubble" style="width: 32px; height: 32px; min-width: 32px; font-size: 0.85rem;"></div>
+                    <div style="display: flex; flex-direction: column; overflow: hidden;">
+                        <span id="sidebar-username" style="font-weight: 600; font-size: 0.85rem; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></span>
+                        <span id="sidebar-email" style="font-size: 0.75rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></span>
+                    </div>
+                </div>
+                <button class="icon-btn" onclick="window.handleUserLogout()" title="Logout" style="color: var(--danger); padding: 4px;">
+                    <i data-lucide="log-out" style="width: 16px; height: 16px;"></i>
+                </button>
             </div>
         </aside>
 
@@ -44,8 +58,9 @@
                     <input type="text" id="global-search" placeholder="Search tasks, wikis, projects..." autocomplete="off">
                     <div id="search-results" class="search-results"></div>
                 </div>
-                <div class="user-profile">
-                    <div class="avatar">U</div>
+                <div class="user-profile" style="display: flex; align-items: center; gap: 8px;">
+                    <span id="topbar-username" style="font-size: 0.85rem; font-weight: 500; color: var(--text-primary);"></span>
+                    <div id="topbar-avatar" class="assignee-avatar-bubble" style="width: 32px; height: 32px; min-width: 32px; font-size: 0.85rem;"></div>
                 </div>
             </header>
 
