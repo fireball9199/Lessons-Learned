@@ -1,0 +1,22 @@
+version: '3.8'
+
+services:
+  nexus-pm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nexus-pm-app
+    ports:
+      - "8003:8003"
+    volumes:
+      - nexus-pm-database:/app/data
+      - ./client:/app/client:ro
+    environment:
+      - NEXUS_DB_PATH=/app/data/database.db
+      - PYTHONDONTWRITEBYTECODE=1
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+
+volumes:
+  nexus-pm-database:
+    name: nexus-pm-database
