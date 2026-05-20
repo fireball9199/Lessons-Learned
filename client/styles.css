@@ -1477,5 +1477,127 @@ textarea.form-control {
     width: 100%;
 }
 
+/* Custom Tag Manager Glassmorphic Styling */
+.tag-manager-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.tag-list-container {
+    background: rgba(15, 23, 42, 0.4);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 12px;
+    max-height: 220px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tag-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: rgba(30, 41, 59, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: var(--radius-md);
+    transition: all var(--transition-fast);
+}
+
+.tag-item:hover {
+    background: rgba(30, 41, 59, 0.8);
+    border-color: rgba(99, 102, 241, 0.4);
+}
+
+.hsl-picker-container {
+    background: rgba(30, 41, 59, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-lg);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.hsl-slider-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.hsl-slider-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.hsl-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 8px;
+    border-radius: 4px;
+    outline: none;
+    background: var(--bg-primary);
+    transition: opacity .2s;
+    width: 100%;
+}
+
+.hsl-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    cursor: pointer;
+    border: 2px solid var(--accent-primary);
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.3);
+    transition: transform var(--transition-fast);
+}
+
+.hsl-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
+}
+
+.hsl-slider::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    cursor: pointer;
+    border: 2px solid var(--accent-primary);
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.3);
+    transition: transform var(--transition-fast);
+}
+
+.hsl-slider::-moz-range-thumb:hover {
+    transform: scale(1.2);
+}
+
+/* Drag and Drop visual feedback styling */
+.task-card.dragging, .project-card.dragging {
+    opacity: 0.4;
+    border: 1px dashed var(--accent-primary) !important;
+    transform: scale(0.98);
+    cursor: grabbing;
+}
+
+.kanban-column.drag-over {
+    border-color: var(--accent-primary) !important;
+    box-shadow: 0 0 25px rgba(99, 102, 241, 0.45) !important;
+    background: rgba(30, 41, 59, 0.85) !important;
+    backdrop-filter: blur(12px);
+    transition: all var(--transition-fast) !important;
+}
+
+.kanban-column-content.drag-over {
+    background-color: rgba(99, 102, 241, 0.05) !important;
+}
+
+
 
 

@@ -52,6 +52,7 @@ def init_db() -> None:
         status TEXT DEFAULT 'Planning',
         template_id INTEGER,
         custom_fields TEXT DEFAULT '{}',
+        position INTEGER DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     ''')
@@ -82,6 +83,18 @@ def init_db() -> None:
         cursor.execute("ALTER TABLE projects ADD COLUMN custom_fields TEXT DEFAULT '{}'")
     except sqlite3.OperationalError:
         pass # Columns already exist
+        
+    try:
+        cursor.execute("ALTER TABLE projects ADD COLUMN position INTEGER DEFAULT 0")
+        cursor.execute("UPDATE projects SET position = id WHERE position = 0 OR position IS NULL")
+    except sqlite3.OperationalError:
+        pass
+
+    try:
+        cursor.execute("ALTER TABLE tasks ADD COLUMN position INTEGER DEFAULT 0")
+        cursor.execute("UPDATE tasks SET position = id WHERE position = 0 OR position IS NULL")
+    except sqlite3.OperationalError:
+        pass
     
     # Tasks Table Schema
     cursor.execute('''
@@ -91,6 +104,7 @@ def init_db() -> None:
         title TEXT NOT NULL,
         description TEXT,
         status TEXT DEFAULT 'To Do',
+        position INTEGER DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY(project_id) REFERENCES projects(id)
     )
@@ -201,6 +215,22 @@ def init_db() -> None:
             ("Blocked", "#ec4899")
         ]
         cursor.executemany("INSERT INTO tags (name, color) VALUES (?, ?)", default_tags)
+
+    # Seed default projects if none exist
+    cursor.execute("SELECT COUNT(*) as count FROM projects")
+    if cursor.fetchone()[0] == 0:
+        cursor.execute("INSERT INTO projects (name, description, status, position) VALUES (?, ?, ?, ?)",
+                       ("Website Redesign", "Overhaul the company landing page with modern glassmorphism.", "Active", 1))
+        proj_id_1 = cursor.lastrowid
+        cursor.execute("INSERT INTO projects (name, description, status, position) VALUES (?, ?, ?, ?)",
+                       ("Mobile App API", "Design REST backend endpoints for iOS/Android apps.", "Planning", 2))
+        proj_id_2 = cursor.lastrowid
+        
+        # Seed default tasks if none exist
+        cursor.execute("INSERT INTO tasks (project_id, title, description, status, priority, position) VALUES (?, ?, ?, ?, ?, ?)",
+                       (proj_id_1, "Design Glassmorphic Cards", "Create mockups for premium UI card slots.", "To Do", "High", 1))
+        cursor.execute("INSERT INTO tasks (project_id, title, description, status, priority, position) VALUES (?, ?, ?, ?, ?, ?)",
+                       (proj_id_1, "Implement HTML5 Drag-and-Drop", "Write JavaScript drag handlers for cards.", "In Progress", "High", 2))
     
     conn.commit()
     conn.close()
@@ -476,8 +506,8 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
             parts = path.split('/')
 
             if path == '/api/projects':
-                # Retrieve all projects order by creation date
-                cursor.execute("SELECT * FROM projects ORDER BY created_at DESC")
+                # Retrieve all projects order by position
+                cursor.execute("SELECT * FROM projects ORDER BY position ASC, created_at DESC")
                 projects = cursor.fetchall()
                 self.send_json(projects)
                 
@@ -530,6 +560,7 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
                         FROM tasks t 
                         LEFT JOIN users u ON t.assigned_to = u.id 
                         WHERE t.project_id = ?
+                        ORDER BY t.position ASC, t.created_at DESC
                     ''', (project_id,))
                     tasks = cursor.fetchall()
                     for task in tasks:
@@ -704,8 +735,11 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
 
             elif path == '/api/projects':
                 # Instantiate a new project record
-                cursor.execute("INSERT INTO projects (name, description, status, template_id, custom_fields) VALUES (?, ?, ?, ?, ?)", 
-                               (data.get('name'), data.get('description', ''), data.get('status', 'Planning'), data.get('template_id'), data.get('custom_fields', '{}')))
+                cursor.execute("SELECT COALESCE(MAX(position), 0) as max_pos FROM projects")
+                max_pos = cursor.fetchone()['max_pos']
+                new_pos = max_pos + 1
+                cursor.execute("INSERT INTO projects (name, description, status, template_id, custom_fields, position) VALUES (?, ?, ?, ?, ?, ?)", 
+                               (data.get('name'), data.get('description', ''), data.get('status', 'Planning'), data.get('template_id'), data.get('custom_fields', '{}'), new_pos))
                 conn.commit()
                 self.send_json({"id": cursor.lastrowid, "message": "Project created"})
                 
@@ -740,8 +774,13 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
                 
             elif path == '/api/tasks':
                 # Create a new Kanban board card task
-                cursor.execute("INSERT INTO tasks (project_id, title, description, status, priority, due_date, subtasks, assigned_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", 
-                               (data.get('project_id'), data.get('title'), data.get('description', ''), data.get('status', 'To Do'), data.get('priority', 'Medium'), data.get('due_date'), data.get('subtasks', '[]'), data.get('assigned_to')))
+                project_id = data.get('project_id')
+                status = data.get('status', 'To Do')
+                cursor.execute("SELECT COALESCE(MAX(position), 0) as max_pos FROM tasks WHERE project_id = ? AND status = ?", (project_id, status))
+                max_pos = cursor.fetchone()['max_pos']
+                new_pos = max_pos + 1
+                cursor.execute("INSERT INTO tasks (project_id, title, description, status, priority, due_date, subtasks, assigned_to, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", 
+                               (project_id, data.get('title'), data.get('description', ''), status, data.get('priority', 'Medium'), data.get('due_date'), data.get('subtasks', '[]'), data.get('assigned_to'), new_pos))
                 conn.commit()
                 self.send_json({"id": cursor.lastrowid, "message": "Task created"})
 
@@ -783,7 +822,25 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
 
             cursor = conn.cursor()
 
-            if path.startswith('/api/projects/'):
+            if path == '/api/projects/reorder':
+                project_ids = data.get('project_ids', [])
+                for idx, pid in enumerate(project_ids):
+                    cursor.execute("UPDATE projects SET position = ? WHERE id = ?", (idx + 1, pid))
+                conn.commit()
+                self.send_json({"message": "Projects reordered"})
+
+            elif path == '/api/tasks/reorder':
+                task_ids = data.get('task_ids', [])
+                status = data.get('status')
+                for idx, tid in enumerate(task_ids):
+                    if status:
+                        cursor.execute("UPDATE tasks SET status = ?, position = ? WHERE id = ?", (status, idx + 1, tid))
+                    else:
+                        cursor.execute("UPDATE tasks SET position = ? WHERE id = ?", (idx + 1, tid))
+                conn.commit()
+                self.send_json({"message": "Tasks reordered"})
+
+            elif path.startswith('/api/projects/'):
                 # Update individual project attributes dynamically
                 project_id = path.split('/')[-1]
                 if 'status' in data:
@@ -886,6 +943,14 @@ class APIHandler(http.server.SimpleHTTPRequestHandler):
                 cursor.execute("DELETE FROM projects WHERE id = ?", (project_id,))
                 conn.commit()
                 self.send_json({"message": "Project deleted"})
+                
+            # Delete tag entirely, cleaning cascading task-tag associations
+            elif len(parts) == 4 and parts[2] == 'tags':
+                tag_id = parts[3]
+                cursor.execute("DELETE FROM task_tags WHERE tag_id = ?", (tag_id,))
+                cursor.execute("DELETE FROM tags WHERE id = ?", (tag_id,))
+                conn.commit()
+                self.send_json({"message": "Tag deleted"})
                 
             else:
                 self.send_json({"error": "Endpoint not found"}, 404)

@@ -269,6 +269,13 @@ async function init() {
     modalOverlay.addEventListener('click', (e) => {
         if (e.target === modalOverlay) closeModal();
     });
+
+    const tagModalOverlay = document.getElementById('tag-modal-overlay');
+    if (tagModalOverlay) {
+        tagModalOverlay.addEventListener('click', (e) => {
+            if (e.target === tagModalOverlay) window.closeTagModal();
+        });
+    }
 }
 
 /**
@@ -389,13 +396,13 @@ function renderDashboard() {
         </div>
         <div class="kanban-board">
             ${columns.map(col => `
-                <div class="kanban-column" ondrop="dropProject(event, '${col}')" ondragover="allowDrop(event)">
+                <div class="kanban-column" ondrop="dropProject(event, '${col}')" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)">
                     <div class="kanban-column-header">
                         ${col} <span style="color: var(--text-secondary); font-size: 0.8em">${projects.filter(p => (p.status || 'Planning') === col).length}</span>
                     </div>
                     <div class="kanban-column-content">
                         ${projects.filter(p => (p.status || 'Planning') === col).map(p => `
-                            <div class="task-card" draggable="true" ondragstart="dragProject(event, ${p.id})" onclick="window.location.hash='project/${p.id}/kanban'">
+                            <div class="task-card project-card" draggable="true" ondragstart="dragProject(event, ${p.id})" ondragend="dragEnd(event)" onclick="window.location.hash='project/${p.id}/kanban'">
                                 <h4>${escapeHTML(p.name)}</h4>
                                 <p>${escapeHTML(p.description || '')}</p>
                             </div>
@@ -412,7 +419,9 @@ function renderDashboard() {
  * Handle initial project card drag event sequence.
  */
 window.dragProject = (ev, id) => { 
-    ev.dataTransfer.setData("projectId", id); 
+    ev.dataTransfer.setData("text/plain", JSON.stringify({ type: 'project', id }));
+    ev.dataTransfer.effectAllowed = "move";
+    ev.target.classList.add('dragging');
 };
 
 /**
@@ -420,11 +429,50 @@ window.dragProject = (ev, id) => {
  */
 window.dropProject = async (ev, status) => {
     ev.preventDefault();
-    const projectId = ev.dataTransfer.getData("projectId");
-    if(projectId) {
-        await fetchAPI(`/projects/${projectId}`, 'PUT', { status });
+    document.querySelectorAll('.kanban-column').forEach(el => el.classList.remove('drag-over'));
+    
+    const dataStr = ev.dataTransfer.getData("text/plain");
+    if (!dataStr) return;
+    try {
+        const dragData = JSON.parse(dataStr);
+        if (dragData.type !== 'project') return;
+        
+        const draggedId = parseInt(dragData.id);
+        const column = ev.currentTarget;
+        const columnContent = column.querySelector('.kanban-column-content');
+        if (!columnContent) return;
+        
+        const cards = Array.from(columnContent.querySelectorAll('.project-card'));
+        
+        let insertIdx = cards.length;
+        for (let i = 0; i < cards.length; i++) {
+            const rect = cards[i].getBoundingClientRect();
+            const cardMidY = rect.top + rect.height / 2;
+            if (ev.clientY < cardMidY) {
+                insertIdx = i;
+                break;
+            }
+        }
+        
+        // Filter out the dragged project from target status list
+        const targetProjects = projects.filter(p => (p.status || 'Planning') === status && p.id !== draggedId);
+        const draggedProj = projects.find(p => p.id === draggedId);
+        if (!draggedProj) return;
+        
+        draggedProj.status = status;
+        targetProjects.splice(insertIdx, 0, draggedProj);
+        
+        const otherProjects = projects.filter(p => (p.status || 'Planning') !== status);
+        const newProjectsOrder = [...otherProjects, ...targetProjects];
+        const projectIds = newProjectsOrder.map(p => p.id);
+        
+        await fetchAPI(`/projects/${draggedId}`, 'PUT', { status });
+        await fetchAPI('/projects/reorder', 'PUT', { project_ids: projectIds });
+        
         await loadProjects();
-        if(currentView === 'dashboard') renderDashboard();
+        if (currentView === 'dashboard') renderDashboard();
+    } catch (e) {
+        console.error("Error during dropProject:", e);
     }
 };
 
@@ -718,7 +766,7 @@ async function renderKanbanBoard() {
                         }
 
                         return `
-                            <div class="task-card priority-${priorityClass}" draggable="true" ondragstart="dragTask(event, ${t.id})" onclick="window.editTaskModal(${t.id})">
+                            <div class="task-card priority-${priorityClass}" draggable="true" ondragstart="dragTask(event, ${t.id})" ondragend="dragEnd(event)" onclick="window.editTaskModal(${t.id})">
                                 <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
                                     ${priorityBadge}
                                 </div>
@@ -744,7 +792,7 @@ async function renderKanbanBoard() {
                     `;
 
                 return `
-                    <div class="kanban-column" ondrop="dropTask(event, '${col}')" ondragover="allowDrop(event)">
+                    <div class="kanban-column" ondrop="dropTask(event, '${col}')" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)">
                         <div class="kanban-column-header" style="display:flex; justify-content:space-between; align-items:center;">
                             <span style="display:inline-flex; align-items:center;">
                                 ${col}
@@ -780,17 +828,78 @@ window.toggleTagFilter = (tagId) => {
     renderKanbanBoard();
 };
 
-window.allowDrop = (ev) => { ev.preventDefault(); };
-window.dragTask = (ev, id) => { ev.dataTransfer.setData("taskId", id); };
+window.dragTask = (ev, id) => { 
+    ev.dataTransfer.setData("text/plain", JSON.stringify({ type: 'task', id }));
+    ev.dataTransfer.effectAllowed = "move";
+    ev.target.classList.add('dragging');
+};
+
+window.dragEnd = (ev) => {
+    ev.target.classList.remove('dragging');
+    document.querySelectorAll('.kanban-column').forEach(el => el.classList.remove('drag-over'));
+};
+
+window.dragEnter = (ev) => {
+    ev.preventDefault();
+    ev.currentTarget.classList.add('drag-over');
+};
+
+window.dragLeave = (ev) => {
+    const column = ev.currentTarget;
+    if (!ev.relatedTarget || !column.contains(ev.relatedTarget)) {
+        column.classList.remove('drag-over');
+    }
+};
+
+window.allowDrop = (ev) => {
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "move";
+};
 
 /**
  * Perform task status transformations when board task cards are dragged and dropped.
  */
 window.dropTask = async (ev, status) => {
     ev.preventDefault();
-    const taskId = ev.dataTransfer.getData("taskId");
-    await fetchAPI(`/tasks/${taskId}`, 'PUT', { status });
-    renderKanbanBoard();
+    document.querySelectorAll('.kanban-column').forEach(el => el.classList.remove('drag-over'));
+    
+    const dataStr = ev.dataTransfer.getData("text/plain");
+    if (!dataStr) return;
+    try {
+        const dragData = JSON.parse(dataStr);
+        if (dragData.type !== 'task') return;
+        
+        const draggedId = parseInt(dragData.id);
+        const column = ev.currentTarget;
+        const columnContent = column.querySelector('.kanban-column-content');
+        if (!columnContent) return;
+        
+        const cards = Array.from(columnContent.querySelectorAll('.task-card'));
+        
+        let insertIdx = cards.length;
+        for (let i = 0; i < cards.length; i++) {
+            const rect = cards[i].getBoundingClientRect();
+            const cardMidY = rect.top + rect.height / 2;
+            if (ev.clientY < cardMidY) {
+                insertIdx = i;
+                break;
+            }
+        }
+        
+        const targetTasks = currentProjectTasks.filter(t => t.status === status && t.id !== draggedId);
+        const draggedTask = currentProjectTasks.find(t => t.id === draggedId);
+        if (!draggedTask) return;
+        
+        draggedTask.status = status;
+        targetTasks.splice(insertIdx, 0, draggedTask);
+        
+        const taskIds = targetTasks.map(t => t.id);
+        
+        await fetchAPI('/tasks/reorder', 'PUT', { task_ids: taskIds, status });
+        await renderKanbanBoard();
+    } catch (e) {
+        console.error("Error during dropTask:", e);
+    }
 };
 
 // --- Relational Wiki System ---
@@ -1306,9 +1415,14 @@ window.showSettingsModal = () => {
                 </p>
             </div>
         </div>
-        <div class="modal-footer">
-            <button class="btn-secondary" onclick="closeModal()">Close</button>
-            <button class="btn-primary" onclick="submitNewTemplate()">Save Template</button>
+        <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+            <button class="btn-secondary" onclick="window.showTagManagerModal()" style="border-color: var(--accent-primary); color: var(--accent-primary);">
+                <i data-lucide="tag"></i> Manage Tags
+            </button>
+            <div style="display: flex; gap: 12px;">
+                <button class="btn-secondary" onclick="closeModal()">Close</button>
+                <button class="btn-primary" onclick="submitNewTemplate()">Save Template</button>
+            </div>
         </div>
     `);
 };
@@ -1974,6 +2088,231 @@ function escapeHTML(str) {
         }[tag] || tag)
     );
 }
+
+// --- Custom Tag Manager ---
+
+window.closeTagModal = () => {
+    const tagModalOverlay = document.getElementById('tag-modal-overlay');
+    if (tagModalOverlay) tagModalOverlay.classList.add('hidden');
+};
+
+window.showTagManagerModal = async () => {
+    // Make sure we have fresh tags
+    globalTags = await fetchAPI('/tags') || [];
+
+    const container = document.getElementById('tag-modal-content');
+    if (!container) return;
+
+    container.innerHTML = `
+        <div class="modal-header">
+            <h3>Custom Tag Manager</h3>
+            <button class="icon-btn" onclick="window.closeTagModal()"><i data-lucide="x"></i></button>
+        </div>
+        <div class="modal-body tag-manager-layout">
+            <div class="task-detail-layout" style="margin-top: 0; display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px;">
+                <!-- Left Column: HSL Custom Tag Creation -->
+                <div class="task-detail-left" style="gap: 16px; border-right: 1px solid var(--border-color); padding-right: 24px;">
+                    <h4 style="margin: 0; font-size: 1.1rem; color: var(--accent-primary);">Create Custom Tag</h4>
+                    
+                    <div class="form-group" style="margin-bottom: 8px; width: 100%;">
+                        <label>Tag Name</label>
+                        <input type="text" id="new-tag-name" class="form-control" placeholder="e.g. Frontend" oninput="window.updateHSLPreview()" maxlength="25">
+                    </div>
+
+                    <div class="hsl-picker-container" style="width: 100%;">
+                        <div class="hsl-slider-group" style="margin-bottom: 12px;">
+                            <div class="hsl-slider-label">
+                                <span>Hue</span>
+                                <strong id="val-hue">200°</strong>
+                            </div>
+                            <input type="range" id="tag-hue" min="0" max="360" value="200" class="hsl-slider" oninput="window.updateHSLPreview()">
+                        </div>
+
+                        <div class="hsl-slider-group" style="margin-bottom: 12px;">
+                            <div class="hsl-slider-label">
+                                <span>Saturation</span>
+                                <strong id="val-saturation">80%</strong>
+                            </div>
+                            <input type="range" id="tag-saturation" min="0" max="100" value="80" class="hsl-slider" oninput="window.updateHSLPreview()">
+                        </div>
+
+                        <div class="hsl-slider-group">
+                            <div class="hsl-slider-label">
+                                <span>Lightness</span>
+                                <strong id="val-lightness">50%</strong>
+                            </div>
+                            <input type="range" id="tag-lightness" min="0" max="100" value="50" class="hsl-slider" oninput="window.updateHSLPreview()">
+                        </div>
+                    </div>
+
+                    <div style="display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 8px; width: 100%;">
+                        <label style="color: var(--text-secondary); font-size: 0.85rem; font-weight:600; text-transform:uppercase; align-self: flex-start;">Real-time Tag Preview</label>
+                        <div style="background: rgba(15,23,42,0.4); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 20px; width: 100%; display: flex; justify-content: center; align-items: center;">
+                            <span id="tag-preview-pill" class="tag-pill" style="background: hsl(200, 80%, 50%); font-size: 0.85rem; padding: 4px 12px; border-radius: 12px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.3);">
+                                Preview
+                            </span>
+                        </div>
+                    </div>
+
+                    <button class="btn-primary" onclick="window.createCustomTag()" style="width: 100%; justify-content: center; margin-top: 8px;">
+                        <i data-lucide="plus-circle"></i> Create Tag
+                    </button>
+                </div>
+
+                <!-- Right Column: Tag Registry list -->
+                <div class="task-detail-right" style="gap: 16px; border: none; padding: 0;">
+                    <h4 style="margin: 0; font-size: 1.1rem; color: var(--accent-primary);">Existing System Tags</h4>
+                    <p style="font-size: 0.8rem; color: var(--text-secondary); margin: 0; line-height: 1.4;">Default system tags are permanent. Custom tags can be safely deleted.</p>
+                    <div id="tag-manager-list" class="tag-list-container">
+                        <!-- Tag items list rendered dynamically -->
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-secondary" onclick="window.closeTagModal()">Close Manager</button>
+        </div>
+    `;
+
+    // Populate existing tags list
+    window.renderTagManagerList();
+
+    // Show overlay
+    const tagModalOverlay = document.getElementById('tag-modal-overlay');
+    if (tagModalOverlay) tagModalOverlay.classList.remove('hidden');
+
+    // Run initial HSL updates
+    window.updateHSLPreview();
+
+    lucide.createIcons();
+};
+
+window.updateHSLPreview = () => {
+    const nameInput = document.getElementById('new-tag-name');
+    const hueSlider = document.getElementById('tag-hue');
+    const satSlider = document.getElementById('tag-saturation');
+    const lightSlider = document.getElementById('tag-lightness');
+    const previewPill = document.getElementById('tag-preview-pill');
+
+    if (!hueSlider || !satSlider || !lightSlider || !previewPill) return;
+
+    const h = hueSlider.value;
+    const s = satSlider.value;
+    const l = lightSlider.value;
+
+    // Update value displays
+    const valHue = document.getElementById('val-hue');
+    const valSat = document.getElementById('val-saturation');
+    const valLight = document.getElementById('val-lightness');
+    
+    if (valHue) valHue.textContent = `${h}°`;
+    if (valSat) valSat.textContent = `${s}%`;
+    if (valLight) valLight.textContent = `${l}%`;
+
+    // Set pill color and text
+    const hslString = `hsl(${h}, ${s}%, ${l}%)`;
+    previewPill.style.background = hslString;
+    previewPill.textContent = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : 'Preview';
+
+    // Premium styling: dynamically update saturation slider background showing saturation ramp at current hue/lightness
+    satSlider.style.background = `linear-gradient(to right, hsl(${h}, 0%, ${l}%), hsl(${h}, 100%, ${l}%))`;
+    // Premium styling: dynamically update lightness slider background showing lightness ramp at current hue/saturation
+    lightSlider.style.background = `linear-gradient(to right, #000, hsl(${h}, ${s}%, 50%), #fff)`;
+};
+
+window.renderTagManagerList = () => {
+    const listContainer = document.getElementById('tag-manager-list');
+    if (!listContainer) return;
+
+    // Hardcoded initial default tags
+    const defaultTagNames = ["Feature", "Bug", "Docs", "Design", "High Priority", "Blocked"];
+
+    listContainer.innerHTML = globalTags.map(tag => {
+        const isDefault = defaultTagNames.includes(tag.name);
+        return `
+            <div class="tag-item" style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; margin-bottom: 4px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span class="tag-pill" style="background: ${tag.color}; font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; color: #fff; font-weight: 600;">
+                        ${escapeHTML(tag.name)}
+                    </span>
+                    <span style="font-size: 0.7rem; color: var(--text-secondary); font-family: monospace;">
+                        ${escapeHTML(tag.color)}
+                    </span>
+                </div>
+                ${isDefault 
+                    ? `<span style="font-size: 0.7rem; color: var(--text-secondary); font-style: italic; padding: 2px 6px; background: rgba(255,255,255,0.03); border-radius: 4px;">System</span>`
+                    : `<button class="icon-btn" onclick="window.deleteCustomTag(${tag.id})" style="color: var(--danger); padding: 4px;" title="Delete Custom Tag">
+                           <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+                       </button>`
+                }
+            </div>
+        `;
+    }).join('');
+    lucide.createIcons();
+};
+
+window.createCustomTag = async () => {
+    const nameInput = document.getElementById('new-tag-name');
+    const hueSlider = document.getElementById('tag-hue');
+    const satSlider = document.getElementById('tag-saturation');
+    const lightSlider = document.getElementById('tag-lightness');
+
+    if (!nameInput || !hueSlider || !satSlider || !lightSlider) return;
+
+    const name = nameInput.value.trim();
+    if (!name) {
+        alert('Please enter a valid tag name.');
+        return;
+    }
+
+    const h = hueSlider.value;
+    const s = satSlider.value;
+    const l = lightSlider.value;
+    const color = `hsl(${h}, ${s}%, ${l}%)`;
+
+    // Call API
+    const res = await fetchAPI('/tags', 'POST', { name, color });
+    if (res && res.id) {
+        nameInput.value = '';
+        hueSlider.value = 200;
+        satSlider.value = 80;
+        lightSlider.value = 50;
+
+        // Reload tags
+        globalTags = await fetchAPI('/tags') || [];
+        
+        // Re-render tag manager list and preview
+        window.renderTagManagerList();
+        window.updateHSLPreview();
+
+        // Refresh main views
+        if (currentView === 'project' && currentProjectTab === 'kanban') {
+            renderKanbanBoard();
+        }
+    } else {
+        alert('Failed to create tag.');
+    }
+};
+
+window.deleteCustomTag = async (tagId) => {
+    if (confirm('Are you sure you want to delete this custom tag? It will be removed from all tasks.')) {
+        const res = await fetchAPI(`/tags/${tagId}`, 'DELETE');
+        if (res && res.message) {
+            // Reload tags
+            globalTags = await fetchAPI('/tags') || [];
+
+            // Re-render tag manager list
+            window.renderTagManagerList();
+
+            // Refresh main views
+            if (currentView === 'project' && currentProjectTab === 'kanban') {
+                renderKanbanBoard();
+            }
+        } else {
+            alert('Failed to delete tag.');
+        }
+    }
+};
 
 // Attach starting event listener sequence
 document.addEventListener('DOMContentLoaded', init);
